@@ -1,15 +1,10 @@
 import React from "react";
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { WebView } from "react-native-webview";
+import { useTheme } from "../context/ThemeContext";
 
-const html = `
+function buildHtml(tileUrl, attribution, background) {
+  return `
 <!DOCTYPE html>
 <html>
 <head>
@@ -29,6 +24,7 @@ const html = `
       height: 100%;
       margin: 0;
       padding: 0;
+      background: ${background};
     }
   </style>
 </head>
@@ -42,26 +38,33 @@ const html = `
     const map = L.map('map', {zoomControl: false}).setView([52.2297, 21.0122], 13);
 
     L.tileLayer(
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      '${tileUrl}',
       {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
+        attribution: '${attribution}'
       }
     ).addTo(map);
 
-    L.marker([52.2297, 21.0122])
-      .addTo(map)
-      .bindPopup('Warsaw')
-      .openPopup();
   </script>
 </body>
 </html>
 `;
+}
 
 export default function MapView() {
+  const { isDark, colors } = useTheme();
+
+  const html = buildHtml(
+    colors.tileUrl,
+    colors.tileAttribution,
+    colors.mapBackground,
+  );
+
   return (
     <View style={styles.container}>
       <WebView
+        // remounts the WebView when the theme flips so the new tile layer loads cleanly
+        key={isDark ? "dark" : "light"}
         style={styles.webview}
         source={{ html }}
         originWhitelist={["*"]}
@@ -71,18 +74,18 @@ export default function MapView() {
 
       <View style={styles.searchContainer}>
         <TextInput
-          style={styles.searchInp}
+          style={[
+            styles.searchInp,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
           placeholder="Wyszukaj..."
-          placeholderTextColor="#777"
+          placeholderTextColor={colors.placeholder}
         />
       </View>
-
-      <Pressable style={styles.addBtn}>
-        <Image
-          source={require("../assets/plus.png")}
-          style={styles.addBtnImg}
-        />
-      </Pressable>
     </View>
   );
 }
@@ -101,31 +104,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     height: 50,
+    paddingHorizontal: 16,
   },
   searchInp: {
-    width: 380,
-    backgroundColor: "white",
-    borderRadius: 30,
-    paddingHorizontal: 15,
-    fontSize: 16,
-    elevation: 5,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-  },
-  addBtn: {
-    position: "absolute",
-    bottom: 40,
-    right: 20,
-    backgroundColor: "white",
-    borderRadius: 50,
-    height: 60,
-    width: 60,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  addBtnImg: {
-    height: 30,
-    width: 30,
+    width: "100%",
+    maxWidth: 420,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    fontSize: 15,
+    elevation: 6,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    borderWidth: 1,
   },
 });

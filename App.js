@@ -1,40 +1,100 @@
 import React, { useState } from "react";
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, View, Image } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import MapView from "./components/MapView";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Leaderboard from "./components/Leaderboard";
+import Users from "./components/Users";
+import { ThemeProvider, useTheme } from "./context/ThemeContext";
 
-export default function App() {
+const tabs = [
+  { key: "map", icon: "map-outline", iconActive: "map" },
+  { key: "leaderboard", icon: "trophy-outline", iconActive: "trophy" },
+  {
+    key: "settings",
+    icon: "person-circle-outline",
+    iconActive: "person-circle",
+  },
+];
+
+function AppContent() {
   const [activeTab, setActiveTab] = useState("map");
+  const { colors, isLoaded } = useTheme();
+
+  // Avoid a flash of the wrong theme while the saved settings load
+  if (!isLoaded) {
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  }
 
   return (
-    <SafeAreaView style={styles.container} edges={["bottom"]}>
-      <View style={styles.content}>{activeTab === "map" && <MapView />}</View>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={styles.content}>
+        {activeTab === "map" && <MapView />}
+        {activeTab === "leaderboard" && <Leaderboard />}
+        {activeTab === "settings" && <Users />}
+      </View>
 
       <View style={styles.bottomBar}>
-        <Pressable onPress={() => setActiveTab("map")}>
-          <Text>Map</Text>
-        </Pressable>
+        <View
+          style={[
+            styles.bottomBarInner,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => setActiveTab(tab.key)}
+                style={[
+                  styles.tabItem,
+                  isActive && { backgroundColor: colors.divider },
+                ]}
+              >
+                <Ionicons
+                  name={isActive ? tab.iconActive : tab.icon}
+                  size={22}
+                  color={isActive ? colors.text : colors.tabInactive}
+                />
+                {isActive && (
+                  <View
+                    style={[
+                      styles.tabIndicator,
+                      { backgroundColor: colors.text },
+                    ]}
+                  />
+                )}
+              </Pressable>
+            );
+          })}
 
-        <View style={styles.divider}></View>
-
-        <Pressable onPress={() => setActiveTab("loads")}>
-          <Text>Loads</Text>
-        </Pressable>
-
-        <View style={styles.divider}></View>
-
-        <Pressable onPress={() => setActiveTab("settings")}>
-          <Text>Settings</Text>
-        </Pressable>
+          {activeTab === "map" && (
+            <>
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
+              <Pressable
+                style={[styles.addBtn, { backgroundColor: colors.accent }]}
+              >
+                <Image
+                  source={require("./assets/plus.png")}
+                  style={[styles.addBtnImg, { tintColor: colors.accentText }]}
+                />
+              </Pressable>
+            </>
+          )}
+        </View>
       </View>
-    </SafeAreaView>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }
 
@@ -46,17 +106,53 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   divider: {
-    height: 50,
-    width: 1.5,
-    backgroundColor: "gray",
+    height: 22,
+    width: 1,
   },
 
   bottomBar: {
-    display: "flex",
+    position: "absolute",
+    bottom: 15,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+  },
+  bottomBarInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 8,
+    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    borderWidth: 1,
+  },
+  tabItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
-    gap: 50,
-    flexDirection: "row",
-    height: 60,
   },
+  tabIndicator: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginTop: 3,
+  },
+
+  addBtn: {
+    height: 34,
+    width: 34,
+    borderRadius: 17,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  addBtnImg: { height: 14, width: 14 },
 });
