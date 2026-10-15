@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, View, Image } from "react-native";
+import { Pressable, StyleSheet, View, Image, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import MapView from "./components/MapView";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Leaderboard from "./components/Leaderboard";
 import Users from "./components/Users";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
+import { scanLicensePlate } from "./components/PlateRecognizer";
 
 const tabs = [
   { key: "map", icon: "map-outline", iconActive: "map" },
@@ -20,6 +21,34 @@ const tabs = [
 function AppContent() {
   const [activeTab, setActiveTab] = useState("map");
   const { colors, isLoaded } = useTheme();
+
+  const runScan = async (source) => {
+    try {
+      const result = await scanLicensePlate(source);
+      if (!result) return; // użytkownik anulował
+
+      if (!result.plate) {
+        Alert.alert(
+          "Nie znaleziono tablicy",
+          "Spróbuj zrobić wyraźniejsze zdjęcie.",
+        );
+        return;
+      }
+
+      Alert.alert("Rozpoznano tablicę", result.plate);
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Błąd", e.message + "\n" + (e.stack || "").slice(0, 300));
+    }
+  };
+
+  const handleAdd = () => {
+    Alert.alert("Dodaj zdjęcie", "Skąd wziąć zdjęcie?", [
+      { text: "Aparat", onPress: () => runScan("camera") },
+      { text: "Galeria", onPress: () => runScan("gallery") },
+      { text: "Anuluj", style: "cancel" },
+    ]);
+  };
 
   // Avoid a flash of the wrong theme while the saved settings load
   if (!isLoaded) {
@@ -75,6 +104,7 @@ function AppContent() {
                 style={[styles.divider, { backgroundColor: colors.border }]}
               />
               <Pressable
+                onPress={handleAdd}
                 style={[styles.addBtn, { backgroundColor: colors.accent }]}
               >
                 <Image
