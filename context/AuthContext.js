@@ -1,9 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-// Android emulator: http://10.0.2.2:3000 — real phone: your computer's LAN IP
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://192.168.1.197:3000";
+  process.env.EXPO_PUBLIC_API_URL || "https://cfelownia.pl/ekonfident";
 
 const STORAGE_KEY_USER = "auth:user";
 

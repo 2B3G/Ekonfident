@@ -2,31 +2,20 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 import { API_URL } from "../context/AuthContext";
+import ReportCard from "./ReportCard";
 
 const PAGE_SIZE = 20;
 
 // "wz 123-45" -> "WZ12345" (same normalisation the server uses)
 const normalizePlate = (p) => p.toUpperCase().replace(/[\s-]/g, "");
-
-// ISO string -> "17.09.2026 • 14:32"
-function formatDate(iso) {
-  const d = new Date(iso);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} • ${pad(
-    d.getHours(),
-  )}:${pad(d.getMinutes())}`;
-}
 
 async function fetchComments(offset, plate) {
   let url = `${API_URL}/comments?limit=${PAGE_SIZE}&offset=${offset}`;
@@ -36,7 +25,7 @@ async function fetchComments(offset, plate) {
   return res.json();
 }
 
-export default function Comments() {
+export default function Comments({ onShowOnMap, focusId = null }) {
   const { colors } = useTheme();
 
   const [query, setQuery] = useState("");
@@ -47,6 +36,8 @@ export default function Comments() {
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState("");
   const [expandedId, setExpandedId] = useState(null);
+  // A comment opened from a map marker: shown at the top of the list, expanded
+  const [pinned, setPinned] = useState(null);
 
   // Used to ignore responses from outdated searches
   const requestId = useRef(0);
@@ -62,9 +53,8 @@ export default function Comments() {
       setItems(data);
       setHasMore(data.length === PAGE_SIZE);
     } catch (e) {
-      if (id === requestId.current) {
+      if (id === requestId.current)
         setError("Nie udało się pobrać komentarzy.");
-      }
     } finally {
       if (id === requestId.current) {
         setLoading(false);
@@ -78,6 +68,30 @@ export default function Comments() {
     const t = setTimeout(() => load(normalizePlate(query)), query ? 350 : 0);
     return () => clearTimeout(t);
   }, [query, load]);
+
+  useEffect(() => {
+    if (focusId == null) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}/comments/${focusId}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setPinned(data);
+        setExpandedId(data.id);
+      } catch (e) {
+        // ignore — the normal list still works
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [focusId]);
+
+  const listData = pinned
+    ? [pinned, ...items.filter((c) => c.id !== pinned.id)]
+    : items;
 
   const loadMore = async () => {
     if (loading || refreshing || loadingMore || !hasMore || error) return;
@@ -98,58 +112,6 @@ export default function Comments() {
     }
   };
 
-  const toggle = (id) => setExpandedId((prev) => (prev === id ? null : id));
-
-  const renderItem = ({ item: c }) => {
-    const isOpen = expandedId === c.id;
-    return (
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <Pressable style={styles.rowTop} onPress={() => toggle(c.id)}>
-          <View style={styles.rowLeft}>
-            <Text style={[styles.dateText, { color: colors.textMuted }]}>
-              {formatDate(c.created_at)} • {c.username}
-            </Text>
-            <Text style={[styles.plateText, { color: colors.text }]}>
-              {c.license_plate}
-            </Text>
-            <Text
-              style={[styles.commentPreview, { color: colors.textSecondary }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {c.comment}
-            </Text>
-          </View>
-
-          <Ionicons
-            name={isOpen ? "chevron-up-outline" : "chevron-down-outline"}
-            size={20}
-            color={colors.textMuted}
-            style={styles.chevron}
-          />
-        </Pressable>
-
-        {isOpen && (
-          <View style={[styles.expanded, { borderTopColor: colors.divider }]}>
-            <Image
-              source={{ uri: c.photo_url }}
-              style={[styles.photo, { backgroundColor: colors.divider }]}
-              resizeMode="cover"
-            />
-            <Text style={[styles.fullComment, { color: colors.textSecondary }]}>
-              {c.comment}
-            </Text>
-          </View>
-        )}
-      </View>
-    );
-  };
-
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -168,7 +130,10 @@ export default function Comments() {
         placeholder="Szukaj: Nr. rej."
         placeholderTextColor={colors.placeholder}
         value={query}
-        onChangeText={setQuery}
+        onChangeText={(t) => {
+          setQuery(t);
+          setPinned(null);
+        }}
         autoCapitalize="characters"
         autoCorrect={false}
       />
@@ -179,9 +144,19 @@ export default function Comments() {
         </View>
       ) : (
         <FlatList
-          data={items}
+          data={listData}
           keyExtractor={(c) => String(c.id)}
-          renderItem={renderItem}
+          renderItem={({ item }) => (
+            <ReportCard
+              item={item}
+              showAuthor
+              isOpen={expandedId === item.id}
+              onToggle={() =>
+                setExpandedId((prev) => (prev === item.id ? null : item.id))
+              }
+              onShowOnMap={onShowOnMap}
+            />
+          )}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
           onEndReached={loadMore}
@@ -210,16 +185,8 @@ export default function Comments() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-  header: {
-    fontSize: 26,
-    fontWeight: "700",
-    marginTop: 8,
-    marginBottom: 14,
-  },
+  container: { flex: 1, paddingHorizontal: 16 },
+  header: { fontSize: 26, fontWeight: "700", marginTop: 8, marginBottom: 14 },
   filterInp: {
     borderRadius: 16,
     paddingHorizontal: 14,
@@ -232,70 +199,8 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     borderWidth: 1,
   },
-
-  listContent: {
-    paddingBottom: 100,
-  },
-
-  card: {
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    marginBottom: 10,
-    elevation: 5,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    borderWidth: 1,
-  },
-  rowTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  rowLeft: {
-    flex: 1,
-    gap: 4,
-  },
-  dateText: {
-    fontSize: 12,
-  },
-  plateText: {
-    fontSize: 15,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-  },
-  commentPreview: {
-    fontSize: 13,
-  },
-  chevron: {
-    marginTop: 2,
-  },
-  expanded: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    gap: 10,
-  },
-  photo: {
-    width: "100%",
-    height: 180,
-    borderRadius: 14,
-  },
-  fullComment: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-
-  centerState: {
-    alignItems: "center",
-    marginTop: 40,
-  },
-  emptyText: {
-    fontSize: 14,
-  },
-  footerLoader: {
-    marginVertical: 16,
-  },
+  listContent: { paddingBottom: 100 },
+  centerState: { alignItems: "center", marginTop: 40 },
+  emptyText: { fontSize: 14 },
+  footerLoader: { marginVertical: 16 },
 });

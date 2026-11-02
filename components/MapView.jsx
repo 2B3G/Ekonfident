@@ -1,9 +1,18 @@
-import React from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useTheme } from "../context/ThemeContext";
+import { API_URL } from "../context/AuthContext";
 
-function buildHtml(tileUrl, attribution, background) {
+// focus: { id, lat, lng, plate } | null  -> centers the map and drops a labelled pin
+// Report markers are added afterwards through window.setMarkers (see MapView below),
+// so loading them never reloads the map itself.
+function buildHtml(tileUrl, attribution, background, focus) {
+  // escape "<" so a plate can never break out of the <script> block
+  const focusJson = focus
+    ? JSON.stringify(focus).replace(/</g, "\\u003c")
+    : "null";
+
   return `
 <!DOCTYPE html>
 <html>
@@ -26,6 +35,15 @@ function buildHtml(tileUrl, attribution, background) {
       padding: 0;
       background: ${background};
     }
+    .pin {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #d64545;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+      box-sizing: border-box;
+    }
   </style>
 </head>
 
@@ -35,7 +53,12 @@ function buildHtml(tileUrl, attribution, background) {
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
-    const map = L.map('map', {zoomControl: false}).setView([52.2297, 21.0122], 13);
+    const focus = ${focusJson};
+
+    const map = L.map('map', {zoomControl: false}).setView(
+      focus ? [focus.lat, focus.lng] : [52.2297, 21.0122],
+      focus ? 17 : 13
+    );
 
     L.tileLayer(
       '${tileUrl}',
@@ -45,31 +68,125 @@ function buildHtml(tileUrl, attribution, background) {
       }
     ).addTo(map);
 
+    // Highlighted pin for a report opened via "Pokaż na mapie"
+    if (focus) {
+      const marker = L.marker([focus.lat, focus.lng], {
+        icon: L.divIcon({
+          className: '',
+          html: '<div class="pin"></div>',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+        }),
+      }).addTo(map);
+
+      // textContent keeps the plate from being parsed as HTML
+      const label = document.createElement('span');
+      label.textContent = focus.plate;
+      marker.bindTooltip(label, { permanent: true, direction: 'top', offset: [0, -12] });
+    }
+
+    // One dot per report. Canvas rendering keeps it fast with thousands of points.
+    const canvas = L.canvas({ padding: 0.5 });
+    const layer = L.layerGroup().addTo(map);
+
+    window.setMarkers = function (list) {
+      layer.clearLayers();
+      list.forEach(function (c) {
+        if (focus && c.id === focus.id) return; // already shown as the big pin
+        L.circleMarker([c.lat, c.lng], {
+          renderer: canvas,
+          radius: 9,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#d64545',
+          fillOpacity: 1,
+        })
+          .on('click', function () {
+            window.ReactNativeWebView.postMessage(
+              JSON.stringify({ type: 'marker', id: c.id })
+            );
+          })
+          .addTo(layer);
+      });
+    };
   </script>
 </body>
 </html>
 `;
 }
 
-export default function MapView() {
+export default function MapView({ focus = null, onMarkerPress }) {
   const { isDark, colors } = useTheme();
+  const webRef = useRef(null);
+  const [markers, setMarkers] = useState(null);
+  const [loadTick, setLoadTick] = useState(0); // bumps every time the page finishes loading
 
-  const html = buildHtml(
-    colors.tileUrl,
-    colors.tileAttribution,
-    colors.mapBackground,
+  // Fetch every report location once when the map opens
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}/comments/locations`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setMarkers(
+          data.map((r) => ({
+            id: r.id,
+            lat: Number(r.latitude),
+            lng: Number(r.longitude),
+          })),
+        );
+      } catch (e) {
+        // offline / server down: the map still works, just without markers
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Push markers into the page once both the data and the page are ready
+  useEffect(() => {
+    if (!markers || loadTick === 0) return;
+    webRef.current?.injectJavaScript(
+      `window.setMarkers && window.setMarkers(${JSON.stringify(markers)}); true;`,
+    );
+  }, [markers, loadTick]);
+
+  const html = useMemo(
+    () =>
+      buildHtml(
+        colors.tileUrl,
+        colors.tileAttribution,
+        colors.mapBackground,
+        focus,
+      ),
+    [colors.tileUrl, colors.tileAttribution, colors.mapBackground, focus],
   );
+
+  const onMessage = (e) => {
+    try {
+      const msg = JSON.parse(e.nativeEvent.data);
+      if (msg.type === "marker" && onMarkerPress) onMarkerPress(msg.id);
+    } catch (err) {
+      // ignore malformed messages
+    }
+  };
 
   return (
     <View style={styles.container}>
       <WebView
-        // remounts the WebView when the theme flips so the new tile layer loads cleanly
-        key={isDark ? "dark" : "light"}
+        ref={webRef}
+        // remounts the WebView when the theme flips or the focused report changes
+        key={`${isDark ? "dark" : "light"}-${focus?.id ?? "none"}`}
         style={styles.webview}
         source={{ html }}
         originWhitelist={["*"]}
         javaScriptEnabled
         domStorageEnabled
+        onLoadEnd={() => setLoadTick((t) => t + 1)}
+        onMessage={onMessage}
       />
 
       <View style={styles.searchContainer}>
@@ -91,12 +208,8 @@ export default function MapView() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  webview: {
-    flex: 1,
-  },
+  container: { flex: 1 },
+  webview: { flex: 1 },
   searchContainer: {
     position: "absolute",
     top: 40,
