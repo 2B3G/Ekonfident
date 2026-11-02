@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
 
 // --- Demo data — swap for the user's real report history later ---
 // (photo is a placeholder image URL for now, same idea as the earlier
@@ -60,6 +61,7 @@ export default function Users() {
     setDarkMode,
     setNotifications,
   } = useTheme();
+  const { user, logout } = useAuth();
   const [expandedId, setExpandedId] = useState(null);
 
   const toggle = (id) => {
@@ -123,6 +125,22 @@ export default function Users() {
               ios_backgroundColor="#e0e0e0"
             />
           </View>
+
+          <View
+            style={[
+              styles.settingsDivider,
+              { backgroundColor: colors.divider },
+            ]}
+          />
+
+          <Pressable style={styles.settingsRow} onPress={logout}>
+            <View style={styles.settingsLeft}>
+              <Ionicons name="log-out-outline" size={20} color={colors.text} />
+              <Text style={[styles.settingsLabel, { color: colors.text }]}>
+                Wyloguj ({user?.login})
+              </Text>
+            </View>
+          </Pressable>
         </View>
 
         <Text style={[styles.sectionHeader, { color: colors.textMuted }]}>

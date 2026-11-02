@@ -4,12 +4,16 @@ import { Ionicons } from "@expo/vector-icons";
 import MapView from "./components/MapView";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Leaderboard from "./components/Leaderboard";
+import Comments from "./components/Comments";
 import Users from "./components/Users";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import Auth from "./components/Auth";
 import { scanLicensePlate } from "./components/PlateRecognizer";
 
 const tabs = [
   { key: "map", icon: "map-outline", iconActive: "map" },
+  { key: "comments", icon: "chatbubbles-outline", iconActive: "chatbubbles" },
   { key: "leaderboard", icon: "trophy-outline", iconActive: "trophy" },
   {
     key: "settings",
@@ -21,6 +25,7 @@ const tabs = [
 function AppContent() {
   const [activeTab, setActiveTab] = useState("map");
   const { colors, isLoaded } = useTheme();
+  const { user, isAuthLoaded } = useAuth();
 
   const runScan = async (source) => {
     try {
@@ -51,14 +56,17 @@ function AppContent() {
   };
 
   // Avoid a flash of the wrong theme while the saved settings load
-  if (!isLoaded) {
+  if (!isLoaded || !isAuthLoaded) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
+
+  if (!user) return <Auth />;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.content}>
         {activeTab === "map" && <MapView />}
+        {activeTab === "comments" && <Comments />}
         {activeTab === "leaderboard" && <Leaderboard />}
         {activeTab === "settings" && <Users />}
       </View>
@@ -123,7 +131,9 @@ function AppContent() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AppContent />
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
     </ThemeProvider>
   );
 }
