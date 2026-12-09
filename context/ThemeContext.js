@@ -19,6 +19,7 @@ export const lightColors = {
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   tileAttribution: "&copy; OpenStreetMap contributors",
   mapBackground: "#f6f6f7",
+  mapFilter: "none",
 };
 
 export const darkColors = {
@@ -33,9 +34,11 @@ export const darkColors = {
   accent: "#f2f2f2",
   accentText: "#121212",
   tabInactive: "#777777",
-  tileUrl: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-  tileAttribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+  tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  tileAttribution: "&copy; OpenStreetMap contributors",
   mapBackground: "#121212",
+  // Dark mode is the standard OSM map inverted + hue-rotated (free, no API key)
+  mapFilter: "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9)",
 };
 
 const ThemeContext = createContext(null);

@@ -7,7 +7,7 @@ import { API_URL } from "../context/AuthContext";
 // focus: { id, lat, lng, plate } | null  -> centers the map and drops a labelled pin
 // Report markers are added afterwards through window.setMarkers (see MapView below),
 // so loading them never reloads the map itself.
-function buildHtml(tileUrl, attribution, background, focus) {
+function buildHtml(tileUrl, attribution, background, focus, mapFilter = "none") {
   // escape "<" so a plate can never break out of the <script> block
   const focusJson = focus
     ? JSON.stringify(focus).replace(/</g, "\\u003c")
@@ -34,6 +34,10 @@ function buildHtml(tileUrl, attribution, background, focus) {
       margin: 0;
       padding: 0;
       background: ${background};
+    }
+    /* Dark mode: invert only the tiles so pins/markers keep their colours */
+    .leaflet-tile-pane {
+      filter: ${mapFilter};
     }
     .pin {
       width: 22px;
@@ -161,8 +165,15 @@ export default function MapView({ focus = null, onMarkerPress }) {
         colors.tileAttribution,
         colors.mapBackground,
         focus,
+        colors.mapFilter,
       ),
-    [colors.tileUrl, colors.tileAttribution, colors.mapBackground, focus],
+    [
+      colors.tileUrl,
+      colors.tileAttribution,
+      colors.mapBackground,
+      focus,
+      colors.mapFilter,
+    ],
   );
 
   const onMessage = (e) => {
