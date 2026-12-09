@@ -159,6 +159,7 @@ export default function Comments({ onShowOnMap, focusId = null }) {
           )}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           onEndReached={loadMore}
           onEndReachedThreshold={0.4}
           refreshing={refreshing}

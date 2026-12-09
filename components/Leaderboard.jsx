@@ -188,6 +188,7 @@ export default function Leaderboard() {
       <ScrollView
         contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         onScrollBeginDrag={() => setShowSuggestions(false)}
       >
         {filtered.map((r) => {

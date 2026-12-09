@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,9 +19,15 @@ import { useTheme } from "../context/ThemeContext";
 import { API_URL } from "../context/AuthContext";
 import { scanLicensePlate } from "./PlateRecognizer";
 import { SafeAreaView } from "react-native-safe-area-context";
+import useKeyboardAwareScroll from "./useKeyboardAwareScroll";
 
 export default function CreateComment({ onCancel, onCreated, userId }) {
   const { colors } = useTheme();
+  const { scrollRef, onInputFocus, onScroll, scrollEventThrottle, keyboardHeight } =
+    useKeyboardAwareScroll();
+
+  const plateRef = useRef(null);
+  const commentRef = useRef(null);
 
   const [photo, setPhoto] = useState(null);
   const [plate, setPlate] = useState("");
@@ -162,10 +170,22 @@ export default function CreateComment({ onCancel, onCreated, userId }) {
           <View style={styles.headerSpacer} />
         </View>
 
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
+          <ScrollView
+            ref={scrollRef}
+            style={styles.flex}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: 40 + keyboardHeight },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onScroll={onScroll}
+            scrollEventThrottle={scrollEventThrottle}
+          >
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             Zdjęcie pojazdu
           </Text>
@@ -308,8 +328,10 @@ export default function CreateComment({ onCancel, onCreated, userId }) {
           </Text>
 
           <TextInput
+            ref={plateRef}
             value={plate}
             onChangeText={setPlate}
+            onFocus={() => onInputFocus(plateRef)}
             autoCapitalize="characters"
             placeholder="Np. WA 12345"
             placeholderTextColor={colors.placeholder}
@@ -335,8 +357,10 @@ export default function CreateComment({ onCancel, onCreated, userId }) {
           </Text>
 
           <TextInput
+            ref={commentRef}
             value={comment}
             onChangeText={setComment}
+            onFocus={() => onInputFocus(commentRef)}
             placeholder="Opisz sytuację..."
             placeholderTextColor={colors.placeholder}
             multiline
@@ -389,7 +413,8 @@ export default function CreateComment({ onCancel, onCreated, userId }) {
               </>
             )}
           </Pressable>
-        </ScrollView>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     </SafeAreaView>
   );
@@ -397,6 +422,9 @@ export default function CreateComment({ onCancel, onCreated, userId }) {
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  flex: {
     flex: 1,
   },
   screen: {
